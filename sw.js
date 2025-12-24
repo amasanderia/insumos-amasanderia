@@ -16,7 +16,8 @@ self.addEventListener("notificationclick", event => {
 
 
 
-const CACHE_NAME = "amasanderia-v2";
+const CACHE_NAME = "amasanderia-v4";
+
 
 const urlsToCache = [
   "./",
