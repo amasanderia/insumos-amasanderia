@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Insumos Amasandería</title>
+
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.json">
+</head>
+
+  <style>
+    body {
+      font-family: system-ui;
+      background: #0f172a;
+      color: #e5e7eb;
+      margin: 0;
+      padding: 16px;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: #020617;
+      padding: 16px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+    }
+
+    input, select, button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      border-radius: 8px;
+      border: none;
+      font-size: 16px;
+    }
+
+    button {
+      background: #2563eb;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 8px;
+      border-bottom: 1px solid #334155;
+    }
+
+    .desktop-table { display: none; }
+
+    .low { background: #7f1d1d; }
+    .ok { background: #064e3b; }
+
+    .entrada { color: #22c55e; }
+    .salida { color: #f87171; }
+    .eliminado { color: #facc15; }
+
+    .mobile-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .mobile-card {
+      background: #020617;
+      border-radius: 14px;
+      padding: 14px;
+      border-left: 6px solid #334155;
+    }
+
+    .mobile-card.low { border-color: #dc2626; }
+    .mobile-card.ok { border-color: #16a34a; }
+
+    .mobile-title {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .mobile-meta {
+      font-size: 14px;
+      opacity: .85;
+      margin-top: 2px;
+    }
+
+    .mobile-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .mobile-actions button {
+      font-size: 18px;
+      padding: 14px;
+    }
+
+    @media (min-width: 768px) {
+      .desktop-table { display: table; }
+      .mobile-list { display: none; }
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>📦 Insumos Amasandería</h1>
+
+<!-- NUEVO INSUMO -->
+<div class="card">
+  <h3>➕ Nuevo insumo</h3>
+  <input id="name" placeholder="Nombre del insumo">
+  <select id="unit">
+    <option value="kg">kg</option>
+    <option value="g">g</option>
+    <option value="lt">lt</option>
+    <option value="un">un</option>
+  </select>
+  <input id="minStock" type="number" placeholder="Stock mínimo">
+  <button onclick="addProduct()">Agregar producto</button>
+</div>
+
+<!-- BUSCADOR -->
+<div class="card">
+  <input id="searchInput" placeholder="🔍 Buscar insumo..." oninput="renderProducts()">
+</div>
+
+<!-- STOCK -->
+<div class="card">
+  <h3>📊 Stock actual</h3>
+
+  <table class="desktop-table">
+    <thead>
+      <tr>
+        <th>Insumo</th>
+        <th>Stock</th>
+        <th>Mínimo</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody id="productList"></tbody>
+  </table>
+
+  <div id="mobileList" class="mobile-list"></div>
+</div>
+
+<!-- HISTORIAL -->
+<div class="card">
+  <h3>🕒 Historial de movimientos</h3>
+
+  <div style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap">
+    <button onclick="exportHistoryCSV()">⬇️ Excel</button>
+    <button onclick="printHistory()">🖨️ PDF</button>
+    <button onclick="clearHistory()" style="background:#dc2626">🗑️ Borrar historial</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Insumo</th>
+        <th>Tipo</th>
+        <th>Cant.</th>
+      </tr>
+    </thead>
+    <tbody id="historyList"></tbody>
+  </table>
+</div>
+
+<script src="db.js"></script>
+<script src="app.js"></script>
+
+<script>
+  const notified = JSON.parse(localStorage.getItem("notified") || "{}");
+
+  function checkLowStockAlerts() {
+    if (!("Notification" in window)) return;
+
+    if (Notification.permission === "default") {
+      Notification.requestPermission();
+    }
+
+    if (Notification.permission !== "granted") return;
+
+    products.forEach(p => {
+      if (p.stock <= p.min && !notified[p.id]) {
+        navigator.serviceWorker.ready.then(reg => {
+          reg.showNotification("⚠ Stock bajo", {
+            body: `${p.name}: ${p.stock} ${p.unit}`,
+            icon: "icon-192.png",
+            tag: `stock-${p.id}`,
+            data: { url: "./" }
+          });
+        });
+
+        notified[p.id] = true;
+        localStorage.setItem("notified", JSON.stringify(notified));
+      }
+
+      if (p.stock > p.min && notified[p.id]) {
+        delete notified[p.id];
+        localStorage.setItem("notified", JSON.stringify(notified));
+      }
+    });
+  }
+
+  function getFilteredProducts() {
+    const q = document.getElementById("searchInput").value.toLowerCase();
+    return products.filter(p => p.name.toLowerCase().includes(q));
+  }
+
+  function renderMobileProducts() {
+    const list = document.getElementById("mobileList");
+    list.innerHTML = "";
+
+    const data = getFilteredProducts();
+
+    if (data.length === 0) {
+      list.innerHTML = `<div style="opacity:.6;text-align:center">Sin resultados</div>`;
+      return;
+    }
+
+    data.forEach(p => {
+      const estado = p.stock <= p.min ? "⚠ Bajo" : "✅ OK";
+      const clase = p.stock <= p.min ? "low" : "ok";
+
+      list.innerHTML += `
+        <div class="mobile-card ${clase}">
+          <div class="mobile-title">${p.name}</div>
+          <div class="mobile-meta">Stock: ${p.stock} ${p.unit}</div>
+          <div class="mobile-meta">Mínimo: ${p.min}</div>
+          <div class="mobile-meta">${estado}</div>
+
+          <div class="mobile-actions">
+            <button onclick="addStock(${p.id})">➕</button>
+            <button onclick="removeStock(${p.id})">➖</button>
+            <button onclick="deleteProduct(${p.id})">🗑️</button>
+          </div>
+        </div>
+      `;
+    });
+  }
+
+  const originalRender = renderProducts;
+  renderProducts = function () {
+    const tbody = document.getElementById("productList");
+    tbody.innerHTML = "";
+
+    const data = getFilteredProducts();
+
+    if (data.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" style="text-align:center;opacity:.6">Sin resultados</td>
+        </tr>
+      `;
+    } else {
+      data.forEach(p => {
+        const estado = p.stock <= p.min ? "⚠ Bajo" : "✅ OK";
+        const clase = p.stock <= p.min ? "low" : "ok";
+
+        tbody.innerHTML += `
+          <tr class="${clase}">
+            <td>${p.name} (${p.unit})</td>
+            <td>${p.stock}</td>
+            <td>${p.min}</td>
+            <td>${estado}</td>
+            <td>
+              <button onclick="addStock(${p.id})">➕</button>
+              <button onclick="removeStock(${p.id})">➖</button>
+              <button onclick="deleteProduct(${p.id})">🗑️</button>
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    renderMobileProducts();
+    renderHistory();
+    checkLowStockAlerts();
+  };
+
+  renderProducts();
+</script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js");
+  }
+
+  function clearHistory() {
+    if (!confirm("¿Seguro que deseas borrar todo el historial de movimientos?")) return;
+
+    history = [];
+    localStorage.removeItem("history");
+
+    renderHistory();
+    alert("Historial eliminado correctamente");
+  }
+</script>
+
+</body>
+</html>
+
